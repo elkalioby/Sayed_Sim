@@ -219,8 +219,7 @@ export async function extractSerialsFromImage(file, apiKey) {
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
   return text
-    .split(/?
-/)
+    .split(/\r?\n/)
     .map((line) => normalizeSerial(line.replace(/[^0-9A-Za-z]/g, "")))
     .filter((s) => s.length >= 6);
 }
@@ -247,8 +246,7 @@ export function openWhatsAppWithSerials(serials) {
     showToast("اختر سيريالات أولاً", "warning");
     return;
   }
-  const message = serials.join("
-");
+  const message = serials.join("\n");
   const url = `https://wa.me/?text=${encodeURIComponent(message)}`;
   window.open(url, "_blank");
 }
