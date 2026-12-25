@@ -386,6 +386,8 @@ a {
 
 /* Upload Zone */
 .upload-zone {
+  display: block;
+  width: 100%;
   border: 2px dashed #cbd5e1;
   border-radius: 12px;
   padding: 18px 14px;
