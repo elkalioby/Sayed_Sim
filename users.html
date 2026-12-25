@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="googlebot" content="noindex, nofollow, noarchive">
+  <title>المستخدمين والإعدادات - نظام الشرائح</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="navbar-root"></div>
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">المستخدمين والصلاحيات والإعدادات</h1>
+        <p class="page-subtitle">تحكم كامل في حسابات الموظفين ومفتاح Gemini API لاستخراج السيريالات</p>
+      </div>
+    </div>
+
+    <!-- Gemini API Key Settings -->
+    <div class="card" id="geminiCard">
+      <div class="card-title">إعداد مفتاح Gemini API (لاستخراج السيريالات من الصور)</div>
+      <div class="input-with-icons" style="max-width:520px;">
+        <input type="password" id="geminiKeyInput" class="form-control" placeholder="AIzaSy...">
+        <button type="button" class="icon-btn" id="toggleGeminiKey" title="إظهار/إخفاء">👁</button>
+        <button type="button" class="btn btn-primary btn-sm" id="saveGeminiKeyBtn">حفظ</button>
+      </div>
+      <p style="font-size:0.78rem;color:#64748b;margin-top:6px;">
+        يُحفظ المفتاح داخل Firebase بعيداً عن كود GitHub. يُنصح بتقييده برابط موقعك (HTTP Referrer) من لوحة Google Cloud.
+      </p>
+    </div>
+
+    <!-- Add / Edit User -->
+    <div class="card">
+      <div class="card-title" id="userFormTitle">إضافة مستخدم جديد</div>
+      <form id="userForm">
+        <input type="hidden" id="editUserId">
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="form-group">
+            <label for="uName">الاسم الظاهر</label>
+            <input type="text" id="uName" class="form-control" required placeholder="مثال: أحمد">
+          </div>
+          <div class="form-group">
+            <label for="uUsername">اسم الدخول</label>
+            <input type="text" id="uUsername" class="form-control" required placeholder="ahmed">
+          </div>
+          <div class="form-group">
+            <label for="uPassword">كلمة المرور</label>
+            <input type="password" id="uPassword" class="form-control" required placeholder="••••••">
+          </div>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <strong style="font-size:0.86rem;">الصفحات المسموح بها:</strong>
+          <div class="perm-grid">
+            <label class="perm-item"><input type="checkbox" id="pIndex" checked> الرئيسية</label>
+            <label class="perm-item"><input type="checkbox" id="pReg"> التسجيل</label>
+            <label class="perm-item"><input type="checkbox" id="pWh"> المخزن</label>
+            <label class="perm-item"><input type="checkbox" id="pDisp"> صرف وتعويض</label>
+            <label class="perm-item"><input type="checkbox" id="pUsers"> المستخدمين والإعدادات</label>
+          </div>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <strong style="font-size:0.86rem;">صلاحيات الإجراءات:</strong>
+          <div class="perm-grid">
+            <label class="perm-item"><input type="checkbox" id="permAdd" checked> إضافة</label>
+            <label class="perm-item"><input type="checkbox" id="permEdit"> تعديل</label>
+            <label class="perm-item"><input type="checkbox" id="permDelete"> حذف</label>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <button type="submit" class="btn btn-primary" id="saveUserBtn">حفظ المستخدم</button>
+          <button type="button" class="btn btn-outline" id="cancelUserEdit" style="display:none;">إلغاء</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Users Table -->
+    <div class="card">
+      <div class="card-title">قائمة المستخدمين</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الاسم</th>
+              <th>اسم الدخول</th>
+              <th>الصفحات</th>
+              <th>الصلاحيات</th>
+              <th style="width:95px;">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast-container"></div>
+
+  <script type="module">
+    import {
+      db, ref, get, set, update, remove, onValue,
+      requireAuth, showToast, escapeHtml
+    } from "./firebase-config.js";
+
+    const user = requireAuth("users");
+    let usersList = [];
+
+    if (user) {
+      loadGeminiKey();
+      onValue(ref(db, "users"), (snap) => {
+        const data = snap.exists() ? snap.val() : {};
+        usersList = Object.entries(data).map(([id, v]) => ({ id, ...v }));
+        renderUsers();
+      });
+    }
+
+    async function loadGeminiKey() {
+      const snap = await get(ref(db, "settings/geminiApiKey"));
+      if (snap.exists()) {
+        document.getElementById("geminiKeyInput").value = snap.val();
+      }
+    }
+
+    document.getElementById("toggleGeminiKey").onclick = () => {
+      const inp = document.getElementById("geminiKeyInput");
+      inp.type = inp.type === "password" ? "text" : "password";
+    };
+
+    document.getElementById("saveGeminiKeyBtn").onclick = async () => {
+      const key = document.getElementById("geminiKeyInput").value.trim();
+      await set(ref(db, "settings/geminiApiKey"), key);
+      showToast("تم حفظ مفتاح Gemini API بأمان", "success");
+    };
+
+    document.getElementById("userForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("editUserId").value;
+      const username = document.getElementById("uUsername").value.trim().toLowerCase();
+      const name = document.getElementById("uName").value.trim();
+      const password = document.getElementById("uPassword").value;
+
+      const id = editId || username.replace(/[^a-z0-9_-]/g, "");
+      if (!id) return showToast("اسم الدخول يجب أن يحتوي على حروف إنجليزية أو أرقام", "warning");
+
+      const existing = usersList.find((u) => u.id === id);
+      if (!editId && existing) {
+        return showToast("اسم الدخول مستخدم بالفعل", "error");
+      }
+
+      const payload = {
+        name,
+        username,
+        password,
+        isPrimaryAdmin: existing ? !!existing.isPrimaryAdmin : false,
+        pages: {
+          index: document.getElementById("pIndex").checked,
+          registration: document.getElementById("pReg").checked,
+          warehouse: document.getElementById("pWh").checked,
+          dispense: document.getElementById("pDisp").checked,
+          users: document.getElementById("pUsers").checked
+        },
+        permissions: {
+          canAdd: document.getElementById("permAdd").checked,
+          canEdit: document.getElementById("permEdit").checked,
+          canDelete: document.getElementById("permDelete").checked
+        },
+        updatedAt: Date.now()
+      };
+
+      if (payload.isPrimaryAdmin) {
+        payload.pages = { index: true, registration: true, warehouse: true, dispense: true, users: true };
+        payload.permissions = { canAdd: true, canEdit: true, canDelete: true };
+      }
+
+      await update(ref(db, `users/${id}`), payload);
+      showToast(editId ? "تم تحديث المستخدم" : "تم إضافة المستخدم", "success");
+      resetForm();
+    });
+
+    function resetForm() {
+      document.getElementById("editUserId").value = "";
+      document.getElementById("uName").value = "";
+      document.getElementById("uUsername").value = "";
+      document.getElementById("uUsername").disabled = false;
+      document.getElementById("uPassword").value = "";
+      document.getElementById("pIndex").checked = true;
+      document.getElementById("pReg").checked = false;
+      document.getElementById("pWh").checked = false;
+      document.getElementById("pDisp").checked = false;
+      document.getElementById("pUsers").checked = false;
+      document.getElementById("permAdd").checked = true;
+      document.getElementById("permEdit").checked = false;
+      document.getElementById("permDelete").checked = false;
+      document.getElementById("userFormTitle").textContent = "إضافة مستخدم جديد";
+      document.getElementById("cancelUserEdit").style.display = "none";
+    }
+    document.getElementById("cancelUserEdit").onclick = resetForm;
+
+    function renderUsers() {
+      const tbody = document.getElementById("usersTableBody");
+      const pageNames = { index: "الرئيسية", registration: "التسجيل", warehouse: "المخزن", dispense: "صرف وتعويض", users: "الإعدادات" };
+      tbody.innerHTML = usersList.map((u) => {
+        const pList = Object.entries(u.pages || {}).filter(([, v]) => v).map(([k]) => pageNames[k] || k).join("، ");
+        const perms = [];
+        if (u.permissions?.canAdd) perms.push("إضافة");
+        if (u.permissions?.canEdit) perms.push("تعديل");
+        if (u.permissions?.canDelete) perms.push("حذف");
+        return `
+          <tr>
+            <td>
+              <b>${escapeHtml(u.name || u.username)}</b>
+              ${u.isPrimaryAdmin ? `<span class="badge badge-info" style="margin-right:4px;">أدمن رئيسي</span>` : ""}
+            </td>
+            <td>${escapeHtml(u.username || u.id)}</td>
+            <td>${escapeHtml(pList || "-")}</td>
+            <td>${escapeHtml(perms.join(" / ") || "عرض فقط")}</td>
+            <td>
+              <div style="display:flex;gap:4px;">
+                <button type="button" class="icon-btn edit" data-edit="${u.id}">✏️</button>
+                ${u.isPrimaryAdmin
+                  ? `<span class="badge badge-warning" title="محمي من الحذف">🔒</span>`
+                  : `<button type="button" class="icon-btn del" data-del="${u.id}">🗑</button>`}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("[data-edit]").forEach((btn) => {
+        btn.onclick = () => {
+          const u = usersList.find((x) => x.id === btn.dataset.edit);
+          if (!u) return;
+          document.getElementById("editUserId").value = u.id;
+          document.getElementById("uName").value = u.name || "";
+          document.getElementById("uUsername").value = u.username || u.id;
+          document.getElementById("uUsername").disabled = true;
+          document.getElementById("uPassword").value = u.password || "";
+          document.getElementById("pIndex").checked = !!u.pages?.index;
+          document.getElementById("pReg").checked = !!u.pages?.registration;
+          document.getElementById("pWh").checked = !!u.pages?.warehouse;
+          document.getElementById("pDisp").checked = !!u.pages?.dispense;
+          document.getElementById("pUsers").checked = !!u.pages?.users;
+          document.getElementById("permAdd").checked = !!u.permissions?.canAdd;
+          document.getElementById("permEdit").checked = !!u.permissions?.canEdit;
+          document.getElementById("permDelete").checked = !!u.permissions?.canDelete;
+          document.getElementById("userFormTitle").textContent = "تعديل مستخدم";
+          document.getElementById("cancelUserEdit").style.display = "inline-flex";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+
+      tbody.querySelectorAll("[data-del]").forEach((btn) => {
+        btn.onclick = async () => {
+          const u = usersList.find((x) => x.id === btn.dataset.del);
+          if (!u || u.isPrimaryAdmin) return showToast("لا يمكن حذف حساب الأدمن الرئيسي", "error");
+          if (!confirm(`هل تريد حذف المستخدم "${u.name || u.username}"؟`)) return;
+          await remove(ref(db, `users/${u.id}`));
+          showToast("تم حذف المستخدم", "success");
+        };
+      });
+    }
+  </script>
+</body>
+</html>

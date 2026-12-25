@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="googlebot" content="noindex, nofollow, noarchive">
+  <title>الرئيسية - نظام الشرائح</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="navbar-root"></div>
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">الصفحة الرئيسية</h1>
+        <p class="page-subtitle">مرحباً بك في نظام إدارة الشرائح — جاهزة لإضافة الإحصائيات والتابات لاحقاً</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">الوصول السريع للصفحات</div>
+      <div class="form-grid" id="quickLinks"></div>
+    </div>
+  </main>
+  <div id="toast-container"></div>
+
+  <script type="module">
+    import { requireAuth } from "./firebase-config.js";
+
+    const user = requireAuth("index");
+    if (user) {
+      const items = [
+        { key: "registration", href: "registration.html", title: "التسجيل", desc: "رفع الصور واستخراج السيريالات وإرسال واتساب والنقل للمخزن" },
+        { key: "warehouse", href: "warehouse.html", title: "المخزن", desc: "متابعة المخزون وتحديد الشرائح المفعل أو الفشل" },
+        { key: "dispense", href: "dispense.html", title: "صرف وتعويض", desc: "إدارة المناديب والصرف والتعويضات وخصمها من المفعل" },
+        { key: "users", href: "users.html", title: "المستخدمين والإعدادات", desc: "إدارة الصلاحيات ومفتاح Gemini API" }
+      ];
+      const pages = user.pages || {};
+      const container = document.getElementById("quickLinks");
+      container.innerHTML = items
+        .filter((i) => user.isPrimaryAdmin || pages[i.key])
+        .map((i) => `
+          <a href="${i.href}" class="card" style="margin:0;display:block;transition:transform 0.15s;">
+            <div style="font-size:1.05rem;font-weight:800;color:#2563eb;margin-bottom:4px;">${i.title}</div>
+            <div style="font-size:0.84rem;color:#64748b;">${i.desc}</div>
+          </a>
+        `).join("");
+    }
+  </script>
+</body>
+</html>

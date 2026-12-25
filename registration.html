@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="googlebot" content="noindex, nofollow, noarchive">
+  <title>التسجيل - نظام الشرائح</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="navbar-root"></div>
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">التسجيل</h1>
+        <p class="page-subtitle">رفع صور الشرائح لاستخراج السيريالات ومراجعتها قبل الحفظ</p>
+      </div>
+    </div>
+
+    <div class="card" id="addCard">
+      <div class="card-title">إضافة دفعة شرائح جديدة</div>
+
+      <label class="upload-zone" for="imageInput">
+        <div class="upload-icon">📷</div>
+        <div style="font-weight:800;margin-bottom:2px;">اضغط لاختيار الصور من الجوال أو الكمبيوتر</div>
+        <div style="font-size:0.8rem;color:#64748b;" id="uploadStatus">يمكنك رفع صورة أو عدة صور لاستخراج السيريالات تلقائياً</div>
+        <input type="file" id="imageInput" accept="image/*" multiple>
+      </label>
+
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div class="form-group">
+          <label for="identityInput">الهوية (أرقام وحروف)</label>
+          <input type="text" id="identityInput" class="form-control" placeholder="مثال: AB123456">
+        </div>
+        <div class="form-group">
+          <label for="branchSelect">الفرع</label>
+          <div class="input-with-icons">
+            <select id="branchSelect" class="form-control"></select>
+            <button type="button" class="icon-btn add" id="addBranchBtn" title="إضافة فرع">➕</button>
+            <button type="button" class="icon-btn edit" id="editBranchBtn" title="تعديل فرع">✏️</button>
+            <button type="button" class="icon-btn del" id="delBranchBtn" title="حذف فرع">🗑</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="manualSerialInput">إضافة سيريال يدوي (اختياري)</label>
+          <div class="input-with-icons">
+            <input type="text" id="manualSerialInput" class="form-control" placeholder="اكتب أو الصق سيريال">
+            <button type="button" class="btn btn-outline btn-sm" id="addManualSerialBtn">إضافة</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="review-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <strong style="font-size:0.9rem;">مراجعة السيريالات قبل الحفظ (<span id="draftCount">0</span>)</strong>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" id="clearDraftBtn">مسح القائمة</button>
+            <button type="button" class="btn btn-primary btn-sm" id="saveBatchBtn">حفظ الدفعة في السجل</button>
+          </div>
+        </div>
+        <div id="dupWarning" style="display:none;margin-top:6px;font-size:0.82rem;color:#dc2626;font-weight:700;"></div>
+        <div class="serial-chip-list" id="draftChips"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>سجل التسجيل</span>
+        <input type="text" id="tableSearch" class="form-control" placeholder="بحث بالهوية أو الفرع أو السيريال..." style="max-width:260px;">
+      </div>
+
+      <div class="action-bar">
+        <div style="font-size:0.84rem;font-weight:700;">المحدد: <span id="selectedCount">0</span> دفعة</div>
+        <div class="action-group">
+          <button type="button" class="btn btn-whatsapp btn-sm" id="sendWhatsappBtn">📲 إرسال واتساب</button>
+          <button type="button" class="btn btn-outline btn-sm" id="copySelectedBtn">📋 نسخ السيريالات</button>
+          <button type="button" class="btn btn-success btn-sm" id="moveToWarehouseBtn">📦 إلى المخزن</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px;"><input type="checkbox" id="selectAllRows"></th>
+              <th>الهوية</th>
+              <th>السيريال</th>
+              <th>الفرع</th>
+              <th>التاريخ والوقت</th>
+              <th>اليوزر</th>
+              <th style="width:70px;">حذف</th>
+            </tr>
+          </thead>
+          <tbody id="regTableBody">
+            <tr><td colspan="7" style="text-align:center;color:#64748b;">جاري التحميل...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination" id="regPagination"></div>
+    </div>
+  </main>
+
+  <!-- Modal لعرض السيريالات داخل السجل -->
+  <div class="modal-backdrop" id="serialModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">السيريالات</h3>
+        <button type="button" class="modal-close" id="closeModalBtn">×</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;">
+          <input type="text" id="modalSearch" class="form-control" placeholder="بحث داخل السيريالات...">
+          <label style="white-space:nowrap;font-size:0.82rem;font-weight:700;display:flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="modalSelectAll"> الكل
+          </label>
+        </div>
+        <div id="modalSerialList"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-whatsapp btn-sm" id="modalWhatsappBtn">📲 إرسال واتساب</button>
+        <button type="button" class="btn btn-outline btn-sm" id="modalCopyBtn">📋 نسخ المحدد</button>
+        <button type="button" class="btn btn-primary btn-sm" id="closeModalFooterBtn">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script type="module">
+    import {
+      db, ref, get, set, push, update, remove, onValue,
+      requireAuth, hasPerm, showToast, escapeHtml, formatDateTime,
+      normalizeSerial, getAllExistingSerials, getGeminiApiKey,
+      extractSerialsFromImage, copyTextToClipboard, openWhatsAppWithSerials,
+      renderPagination, PAGE_SIZE
+    } from "./firebase-config.js";
+
+    const user = requireAuth("registration");
+    let branches = {};
+    let batches = [];
+    let draftSerials = [];
+    let existingSet = new Set();
+    let selectedBatchIds = new Set();
+    let currentPage = 1;
+    let activeModalBatch = null;
+    let modalSelectedSerials = new Set();
+
+    if (user) {
+      if (!hasPerm(user, "canAdd")) {
+        document.getElementById("addCard").style.display = "none";
+      }
+      init();
+    }
+
+    function init() {
+      onValue(ref(db, "branches"), (snap) => {
+        branches = snap.exists() ? snap.val() : {};
+        renderBranches();
+      });
+
+      onValue(ref(db, "registration"), (snap) => {
+        const data = snap.exists() ? snap.val() : {};
+        batches = Object.entries(data)
+          .map(([id, val]) => ({ id, ...val }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        renderTable();
+      });
+
+      refreshExistingSerials();
+    }
+
+    async function refreshExistingSerials() {
+      existingSet = await getAllExistingSerials();
+      renderDraft();
+    }
+
+    function renderBranches() {
+      const sel = document.getElementById("branchSelect");
+      const current = sel.value;
+      const entries = Object.entries(branches);
+      if (!entries.length) {
+        sel.innerHTML = `<option value="">-- أضف فرعاً --</option>`;
+        return;
+      }
+      sel.innerHTML = entries
+        .map(([id, b]) => `<option value="${id}">${escapeHtml(b.name)}</option>`)
+        .join("");
+      if (current && branches[current]) sel.value = current;
+    }
+
+    // Branch CRUD
+    document.getElementById("addBranchBtn").onclick = async () => {
+      if (!hasPerm(user, "canAdd")) return showToast("لا توجد صلاحية للإضافة", "error");
+      const name = prompt("اكتب اسم الفرع الجديد:");
+      if (!name || !name.trim()) return;
+      await push(ref(db, "branches"), { name: name.trim(), createdAt: Date.now() });
+      showToast("تم إضافة الفرع", "success");
+    };
+
+    document.getElementById("editBranchBtn").onclick = async () => {
+      if (!hasPerm(user, "canEdit")) return showToast("لا توجد صلاحية للتعديل", "error");
+      const id = document.getElementById("branchSelect").value;
+      if (!id || !branches[id]) return showToast("اختر فرعاً أولاً", "warning");
+      const name = prompt("تعديل اسم الفرع:", branches[id].name);
+      if (!name || !name.trim()) return;
+      await update(ref(db, `branches/${id}`), { name: name.trim() });
+      showToast("تم تعديل الفرع", "success");
+    };
+
+    document.getElementById("delBranchBtn").onclick = async () => {
+      if (!hasPerm(user, "canDelete")) return showToast("لا توجد صلاحية للحذف", "error");
+      const id = document.getElementById("branchSelect").value;
+      if (!id || !branches[id]) return showToast("اختر فرعاً أولاً", "warning");
+      if (!confirm(`هل تريد حذف الفرع "${branches[id].name}"؟`)) return;
+      await remove(ref(db, `branches/${id}`));
+      showToast("تم حذف الفرع", "success");
+    };
+
+    // Image OCR Upload
+    document.getElementById("imageInput").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const statusEl = document.getElementById("uploadStatus");
+
+      try {
+        const apiKey = await getGeminiApiKey();
+        if (!apiKey) {
+          showToast("أضف مفتاح Gemini API أولاً من صفحة المستخدمين والإعدادات", "error");
+          e.target.value = "";
+          return;
+        }
+        await refreshExistingSerials();
+        let added = 0;
+        for (let i = 0; i < files.length; i++) {
+          statusEl.textContent = `جاري استخراج السيريالات من الصورة (${i + 1} من ${files.length})...`;
+          const extracted = await extractSerialsFromImage(files[i], apiKey);
+          extracted.forEach((s) => {
+            if (!draftSerials.includes(s)) {
+              draftSerials.push(s);
+              added++;
+            }
+          });
+        }
+        statusEl.textContent = `تم استخراج ${added} سيريال جديد. راجع القائمة قبل الحفظ.`;
+        renderDraft();
+        showToast(`تم استخراج ${added} سيريال`, "success");
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "حدث خطأ أثناء استخراج السيريالات";
+        showToast(err.message || "خطأ في قراءة الصور", "error");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    // Manual Serial Add
+    document.getElementById("addManualSerialBtn").onclick = () => {
+      const input = document.getElementById("manualSerialInput");
+      const raw = input.value.split(/[\s,;]+/).map(normalizeSerial).filter((s) => s.length >= 4);
+      if (!raw.length) return showToast("أدخل سيريال صحيح", "warning");
+      let dupCount = 0;
+      raw.forEach((s) => {
+        if (draftSerials.includes(s)) {
+          dupCount++;
+        } else {
+          draftSerials.push(s);
+        }
+      });
+      input.value = "";
+      renderDraft();
+      if (dupCount) showToast(`تم تجاهل ${dupCount} سيريال مكرر داخل الدفعة`, "warning");
+    };
+
+    document.getElementById("clearDraftBtn").onclick = () => {
+      draftSerials = [];
+      renderDraft();
+    };
+
+    function renderDraft() {
+      const box = document.getElementById("draftChips");
+      const countEl = document.getElementById("draftCount");
+      const warnEl = document.getElementById("dupWarning");
+      countEl.textContent = draftSerials.length;
+
+      const dups = draftSerials.filter((s) => existingSet.has(s));
+      if (dups.length) {
+        warnEl.style.display = "block";
+        warnEl.textContent = `تنبيه: يوجد ${dups.length} سيريال مسجل مسبقاً في السيستم (ملون بالأحمر). احذفهم قبل الحفظ.`;
+      } else {
+        warnEl.style.display = "none";
+      }
+
+      box.innerHTML = draftSerials.map((s, idx) => {
+        const isDup = existingSet.has(s);
+        return `
+          <span class="serial-chip ${isDup ? "dup" : ""}">
+            <span>${escapeHtml(s)}</span>
+            <button type="button" data-idx="${idx}" title="حذف">×</button>
+          </span>
+        `;
+      }).join("");
+
+      box.querySelectorAll("button").forEach((btn) => {
+        btn.onclick = () => {
+          draftSerials.splice(Number(btn.dataset.idx), 1);
+          renderDraft();
+        };
+      });
+    }
+
+    // Save Batch
+    document.getElementById("saveBatchBtn").onclick = async () => {
+      if (!hasPerm(user, "canAdd")) return showToast("لا توجد صلاحية للإضافة", "error");
+      const identity = document.getElementById("identityInput").value.trim();
+      const branchId = document.getElementById("branchSelect").value;
+      if (!identity) return showToast("اكتب الهوية أولاً", "warning");
+      if (!branchId || !branches[branchId]) return showToast("اختر الفرع أولاً", "warning");
+      if (!draftSerials.length) return showToast("لا توجد سيريالات لحفظها", "warning");
+
+      await refreshExistingSerials();
+      const uniqueBatch = [...new Set(draftSerials.map(normalizeSerial))];
+      const dups = uniqueBatch.filter((s) => existingSet.has(s));
+      if (dups.length) {
+        showToast(`ممنوع التكرار: يوجد ${dups.length} سيريال مسجل قبل كده`, "error");
+        renderDraft();
+        return;
+      }
+
+      await push(ref(db, "registration"), {
+        identity,
+        branchId,
+        branchName: branches[branchId].name,
+        serials: uniqueBatch,
+        createdAt: Date.now(),
+        createdBy: user.name || user.username
+      });
+
+      draftSerials = [];
+      document.getElementById("identityInput").value = "";
+      document.getElementById("uploadStatus").textContent = "يمكنك رفع صورة أو عدة صور لاستخراج السيريالات تلقائياً";
+      await refreshExistingSerials();
+      showToast("تم حفظ الدفعة في السجل", "success");
+    };
+
+    // Table Search & Render
+    document.getElementById("tableSearch").addEventListener("input", () => {
+      currentPage = 1;
+      renderTable();
+    });
+
+    function getFilteredBatches() {
+      const q = document.getElementById("tableSearch").value.trim().toLowerCase();
+      if (!q) return batches;
+      return batches.filter((b) =>
+        String(b.identity || "").toLowerCase().includes(q) ||
+        String(b.branchName || "").toLowerCase().includes(q) ||
+        (b.serials || []).some((s) => String(s).toLowerCase().includes(q))
+      );
+    }
+
+    function renderTable() {
+      const filtered = getFilteredBatches();
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(start, start + PAGE_SIZE);
+      const tbody = document.getElementById("regTableBody");
+
+      if (!pageItems.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;">لا توجد دفعات مسجلة</td></tr>`;
+        renderPagination("regPagination", 1, 0, () => {});
+        updateSelectedCount();
+        return;
+      }
+
+      tbody.innerHTML = pageItems.map((b) => {
+        const checked = selectedBatchIds.has(b.id) ? "checked" : "";
+        const count = (b.serials || []).length;
+        return `
+          <tr>
+            <td><input type="checkbox" class="row-check" data-id="${b.id}" ${checked}></td>
+            <td><b>${escapeHtml(b.identity)}</b></td>
+            <td><button type="button" class="serial-log-btn" data-view="${b.id}">السجل (${count})</button></td>
+            <td>${escapeHtml(b.branchName || "-")}</td>
+            <td>${formatDateTime(b.createdAt)}</td>
+            <td>${escapeHtml(b.createdBy || "-")}</td>
+            <td>
+              ${hasPerm(user, "canDelete") ? `<button type="button" class="icon-btn del" data-del="${b.id}" title="حذف">🗑</button>` : "-"}
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll(".row-check").forEach((chk) => {
+        chk.onchange = () => {
+          if (chk.checked) selectedBatchIds.add(chk.dataset.id);
+          else selectedBatchIds.delete(chk.dataset.id);
+          updateSelectedCount();
+        };
+      });
+
+      tbody.querySelectorAll("[data-view]").forEach((btn) => {
+        btn.onclick = () => openBatchModal(btn.dataset.view);
+      });
+
+      tbody.querySelectorAll("[data-del]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("هل تريد حذف هذه الدفعة؟")) return;
+          await remove(ref(db, `registration/${btn.dataset.del}`));
+          selectedBatchIds.delete(btn.dataset.del);
+          await refreshExistingSerials();
+          showToast("تم حذف الدفعة", "success");
+        };
+      });
+
+      renderPagination("regPagination", currentPage, filtered.length, (p) => {
+        currentPage = p;
+        renderTable();
+      });
+      updateSelectedCount();
+    }
+
+    document.getElementById("selectAllRows").onchange = (e) => {
+      const filtered = getFilteredBatches();
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(start, start + PAGE_SIZE);
+      pageItems.forEach((b) => {
+        if (e.target.checked) selectedBatchIds.add(b.id);
+        else selectedBatchIds.delete(b.id);
+      });
+      renderTable();
+    };
+
+    function updateSelectedCount() {
+      document.getElementById("selectedCount").textContent = selectedBatchIds.size;
+    }
+
+    function getSelectedSerialsFlat() {
+      const serials = [];
+      batches.forEach((b) => {
+        if (selectedBatchIds.has(b.id) && Array.isArray(b.serials)) {
+          serials.push(...b.serials);
+        }
+      });
+      return serials;
+    }
+
+    // WhatsApp (ALL in 1 message, 1 serial per line) & Copy
+    document.getElementById("sendWhatsappBtn").onclick = () => {
+      openWhatsAppWithSerials(getSelectedSerialsFlat());
+    };
+
+    document.getElementById("copySelectedBtn").onclick = async () => {
+      const serials = getSelectedSerialsFlat();
+      if (!serials.length) return showToast("اختر دفعات أولاً", "warning");
+      const ok = await copyTextToClipboard(serials.join("\n"));
+      showToast(ok ? `تم نسخ ${serials.length} سيريال` : "فشل النسخ", ok ? "success" : "error");
+    };
+
+    // Move to Warehouse
+    document.getElementById("moveToWarehouseBtn").onclick = async () => {
+      if (!selectedBatchIds.size) return showToast("حدد الدفعات التي تريد نقلها للمخزن", "warning");
+      if (!confirm(`نقل ${selectedBatchIds.size} دفعة إلى المخزن وحذفها من التسجيل؟`)) return;
+
+      const toMove = batches.filter((b) => selectedBatchIds.has(b.id));
+      for (const b of toMove) {
+        const whSerials = (b.serials || []).map((s) => ({ serial: s, status: "active" }));
+        await push(ref(db, "warehouse"), {
+          identity: b.identity,
+          branchId: b.branchId,
+          branchName: b.branchName,
+          serials: whSerials,
+          movedAt: Date.now(),
+          movedBy: user.name || user.username,
+          registeredAt: b.createdAt || Date.now(),
+          registeredBy: b.createdBy || ""
+        });
+        await remove(ref(db, `registration/${b.id}`));
+      }
+      selectedBatchIds.clear();
+      await refreshExistingSerials();
+      showToast("تم النقل إلى المخزن بنجاح", "success");
+    };
+
+    // Modal for Viewing Batch Serials
+    function openBatchModal(batchId) {
+      activeModalBatch = batches.find((b) => b.id === batchId);
+      if (!activeModalBatch) return;
+      modalSelectedSerials = new Set(activeModalBatch.serials || []);
+      document.getElementById("modalTitle").textContent = `السجل - هوية: ${activeModalBatch.identity} (${(activeModalBatch.serials || []).length})`;
+      document.getElementById("modalSearch").value = "";
+      document.getElementById("modalSelectAll").checked = true;
+      renderModalSerials();
+      document.getElementById("serialModal").classList.add("open");
+    }
+
+    function renderModalSerials() {
+      if (!activeModalBatch) return;
+      const q = document.getElementById("modalSearch").value.trim().toLowerCase();
+      const list = (activeModalBatch.serials || []).filter((s) => !q || String(s).toLowerCase().includes(q));
+      const container = document.getElementById("modalSerialList");
+      if (!list.length) {
+        container.innerHTML = `<div style="text-align:center;color:#64748b;padding:12px;">لا توجد نتائج</div>`;
+        return;
+      }
+      container.innerHTML = list.map((s) => `
+        <div class="serial-list-row">
+          <div class="serial-list-left">
+            <input type="checkbox" class="modal-chk" data-s="${escapeHtml(s)}" ${modalSelectedSerials.has(s) ? "checked" : ""}>
+            <span>${escapeHtml(s)}</span>
+          </div>
+          <span class="badge badge-info">جاهز</span>
+        </div>
+      `).join("");
+
+      container.querySelectorAll(".modal-chk").forEach((chk) => {
+        chk.onchange = () => {
+          if (chk.checked) modalSelectedSerials.add(chk.dataset.s);
+          else modalSelectedSerials.delete(chk.dataset.s);
+        };
+      });
+    }
+
+    document.getElementById("modalSearch").addEventListener("input", renderModalSerials);
+    document.getElementById("modalSelectAll").onchange = (e) => {
+      if (!activeModalBatch) return;
+      const q = document.getElementById("modalSearch").value.trim().toLowerCase();
+      (activeModalBatch.serials || []).forEach((s) => {
+        if (!q || String(s).toLowerCase().includes(q)) {
+          if (e.target.checked) modalSelectedSerials.add(s);
+          else modalSelectedSerials.delete(s);
+        }
+      });
+      renderModalSerials();
+    };
+
+    document.getElementById("modalWhatsappBtn").onclick = () => {
+      openWhatsAppWithSerials(Array.from(modalSelectedSerials));
+    };
+    document.getElementById("modalCopyBtn").onclick = async () => {
+      const list = Array.from(modalSelectedSerials);
+      if (!list.length) return showToast("اختر سيريالات أولاً", "warning");
+      const ok = await copyTextToClipboard(list.join("\n"));
+      showToast(ok ? `تم نسخ ${list.length} سيريال` : "فشل النسخ", ok ? "success" : "error");
+    };
+
+    const closeModal = () => document.getElementById("serialModal").classList.remove("open");
+    document.getElementById("closeModalBtn").onclick = closeModal;
+    document.getElementById("closeModalFooterBtn").onclick = closeModal;
+  </script>
+</body>
+</html>

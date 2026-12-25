@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="googlebot" content="noindex, nofollow, noarchive">
+  <title>صرف وتعويض - نظام الشرائح</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="navbar-root"></div>
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">صرف وتعويض</h1>
+        <p class="page-subtitle">المتاح يُحسب تلقائياً: المفعل في المخزن − الصرف − التعويضات</p>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card success">
+        <div class="stat-label">إجمالي المفعل (المتاح)</div>
+        <div class="stat-value" id="statAvailable">0</div>
+      </div>
+      <div class="stat-card accent">
+        <div class="stat-label">إجمالي الصرف</div>
+        <div class="stat-value" id="statDispensed">0</div>
+      </div>
+      <div class="stat-card warning">
+        <div class="stat-label">إجمالي التعويضات</div>
+        <div class="stat-value" id="statCompensated">0</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" id="tabDispenseBtn">صرف</button>
+      <button type="button" class="tab-btn" id="tabCompBtn">تعويض</button>
+    </div>
+
+    <!-- تاب الصرف -->
+    <section id="dispenseSection">
+      <div class="card" id="dispenseFormCard">
+        <div class="card-title" id="dispenseFormTitle">إضافة حركة صرف</div>
+        <form id="dispenseForm" class="form-grid">
+          <input type="hidden" id="dispEditId">
+          <div class="form-group">
+            <label for="dispRepSelect">المندوب</label>
+            <div class="input-with-icons">
+              <select id="dispRepSelect" class="form-control"></select>
+              <button type="button" class="icon-btn add rep-add" title="إضافة مندوب">➕</button>
+              <button type="button" class="icon-btn edit rep-edit" data-target="dispRepSelect" title="تعديل مندوب">✏️</button>
+              <button type="button" class="icon-btn del rep-del" data-target="dispRepSelect" title="حذف مندوب">🗑</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="dispCount">العدد</label>
+            <input type="number" id="dispCount" class="form-control" min="1" required placeholder="0">
+          </div>
+          <div class="form-group">
+            <label for="dispCode">الرمز</label>
+            <input type="text" id="dispCode" class="form-control" required placeholder="اكتب الرمز">
+          </div>
+          <div class="form-group">
+            <label for="dispDate">التاريخ</label>
+            <input type="date" id="dispDate" class="form-control" required>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="submit" class="btn btn-primary" id="dispSubmitBtn">إضافة</button>
+            <button type="button" class="btn btn-outline" id="dispCancelEdit" style="display:none;">إلغاء</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-title">سجل الصرف</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>المندوب</th>
+                <th>العدد</th>
+                <th>الرمز</th>
+                <th>التاريخ</th>
+                <th>اليوزر</th>
+                <th style="width:95px;">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="dispTableBody"></tbody>
+          </table>
+        </div>
+        <div class="pagination" id="dispPagination"></div>
+      </div>
+    </section>
+
+    <!-- تاب التعويض -->
+    <section id="compSection" style="display:none;">
+      <div class="card" id="compFormCard">
+        <div class="card-title" id="compFormTitle">إضافة حركة تعويض</div>
+        <form id="compForm" class="form-grid">
+          <input type="hidden" id="compEditId">
+          <div class="form-group">
+            <label for="compRepSelect">المندوب</label>
+            <div class="input-with-icons">
+              <select id="compRepSelect" class="form-control"></select>
+              <button type="button" class="icon-btn add rep-add" title="إضافة مندوب">➕</button>
+              <button type="button" class="icon-btn edit rep-edit" data-target="compRepSelect" title="تعديل مندوب">✏️</button>
+              <button type="button" class="icon-btn del rep-del" data-target="compRepSelect" title="حذف مندوب">🗑</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="compCount">العدد</label>
+            <input type="number" id="compCount" class="form-control" min="1" required placeholder="0">
+          </div>
+          <div class="form-group">
+            <label for="compDisconnectedCode">رمز المفصول</label>
+            <input type="text" id="compDisconnectedCode" class="form-control" required placeholder="رمز المفصول">
+          </div>
+          <div class="form-group">
+            <label for="compReplacementCode">رمز التعويض</label>
+            <input type="text" id="compReplacementCode" class="form-control" required placeholder="رمز التعويض">
+          </div>
+          <div class="form-group">
+            <label for="compDate">التاريخ</label>
+            <input type="date" id="compDate" class="form-control" required>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="submit" class="btn btn-primary" id="compSubmitBtn">إضافة</button>
+            <button type="button" class="btn btn-outline" id="compCancelEdit" style="display:none;">إلغاء</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-title">سجل التعويضات</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>المندوب</th>
+                <th>العدد</th>
+                <th>رمز المفصول</th>
+                <th>رمز التعويض</th>
+                <th>التاريخ</th>
+                <th>اليوزر</th>
+                <th style="width:95px;">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="compTableBody"></tbody>
+          </table>
+        </div>
+        <div class="pagination" id="compPagination"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-container"></div>
+
+  <script type="module">
+    import {
+      db, ref, push, update, remove, onValue,
+      requireAuth, hasPerm, showToast, escapeHtml, todayInputDate,
+      renderPagination, PAGE_SIZE
+    } from "./firebase-config.js";
+
+    const user = requireAuth("dispense");
+    let reps = {};
+    let dispList = [];
+    let compList = [];
+    let whActiveTotal = 0;
+    let dispPage = 1;
+    let compPage = 1;
+
+    if (user) {
+      document.getElementById("dispDate").value = todayInputDate();
+      document.getElementById("compDate").value = todayInputDate();
+
+      if (!hasPerm(user, "canAdd") && !hasPerm(user, "canEdit")) {
+        document.getElementById("dispenseFormCard").style.display = "none";
+        document.getElementById("compFormCard").style.display = "none";
+      }
+
+      onValue(ref(db, "representatives"), (snap) => {
+        reps = snap.exists() ? snap.val() : {};
+        renderReps();
+      });
+
+      onValue(ref(db, "warehouse"), (snap) => {
+        let active = 0;
+        if (snap.exists()) {
+          Object.values(snap.val()).forEach((b) => {
+            (b.serials || []).forEach((s) => {
+              const st = typeof s === "string" ? "active" : (s.status || "active");
+              if (st !== "failed") active++;
+            });
+          });
+        }
+        whActiveTotal = active;
+        updateStats();
+      });
+
+      onValue(ref(db, "dispense"), (snap) => {
+        const data = snap.exists() ? snap.val() : {};
+        dispList = Object.entries(data)
+          .map(([id, v]) => ({ id, ...v }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        updateStats();
+        renderDispTable();
+      });
+
+      onValue(ref(db, "compensations"), (snap) => {
+        const data = snap.exists() ? snap.val() : {};
+        compList = Object.entries(data)
+          .map(([id, v]) => ({ id, ...v }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        updateStats();
+        renderCompTable();
+      });
+    }
+
+    function getTotals() {
+      const totalDisp = dispList.reduce((acc, x) => acc + Number(x.count || 0), 0);
+      const totalComp = compList.reduce((acc, x) => acc + Number(x.count || 0), 0);
+      return {
+        totalDisp,
+        totalComp,
+        available: whActiveTotal - totalDisp - totalComp
+      };
+    }
+
+    function updateStats() {
+      const { totalDisp, totalComp, available } = getTotals();
+      const avEl = document.getElementById("statAvailable");
+      avEl.textContent = available;
+      avEl.parentElement.className = `stat-card ${available < 0 ? "danger" : "success"}`;
+      document.getElementById("statDispensed").textContent = totalDisp;
+      document.getElementById("statCompensated").textContent = totalComp;
+    }
+
+    // Tabs switching
+    const tabDispBtn = document.getElementById("tabDispenseBtn");
+    const tabCompBtn = document.getElementById("tabCompBtn");
+    tabDispBtn.onclick = () => {
+      tabDispBtn.classList.add("active");
+      tabCompBtn.classList.remove("active");
+      document.getElementById("dispenseSection").style.display = "block";
+      document.getElementById("compSection").style.display = "none";
+    };
+    tabCompBtn.onclick = () => {
+      tabCompBtn.classList.add("active");
+      tabDispBtn.classList.remove("active");
+      document.getElementById("compSection").style.display = "block";
+      document.getElementById("dispenseSection").style.display = "none";
+    };
+
+    // Representatives CRUD
+    function renderReps() {
+      const entries = Object.entries(reps);
+      const html = entries.length
+        ? entries.map(([id, r]) => `<option value="${id}">${escapeHtml(r.name)}</option>`).join("")
+        : `<option value="">-- أضف مندوباً --</option>`;
+      ["dispRepSelect", "compRepSelect"].forEach((selId) => {
+        const sel = document.getElementById(selId);
+        const cur = sel.value;
+        sel.innerHTML = html;
+        if (cur && reps[cur]) sel.value = cur;
+      });
+    }
+
+    document.querySelectorAll(".rep-add").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!hasPerm(user, "canAdd")) return showToast("لا توجد صلاحية للإضافة", "error");
+        const name = prompt("اسم المندوب الجديد:");
+        if (!name || !name.trim()) return;
+        await push(ref(db, "representatives"), { name: name.trim(), createdAt: Date.now() });
+        showToast("تم إضافة المندوب", "success");
+      };
+    });
+
+    document.querySelectorAll(".rep-edit").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!hasPerm(user, "canEdit")) return showToast("لا توجد صلاحية للتعديل", "error");
+        const id = document.getElementById(btn.dataset.target).value;
+        if (!id || !reps[id]) return showToast("اختر مندوباً أولاً", "warning");
+        const name = prompt("تعديل اسم المندوب:", reps[id].name);
+        if (!name || !name.trim()) return;
+        await update(ref(db, `representatives/${id}`), { name: name.trim() });
+        showToast("تم تعديل المندوب", "success");
+      };
+    });
+
+    document.querySelectorAll(".rep-del").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!hasPerm(user, "canDelete")) return showToast("لا توجد صلاحية للحذف", "error");
+        const id = document.getElementById(btn.dataset.target).value;
+        if (!id || !reps[id]) return showToast("اختر مندوباً أولاً", "warning");
+        if (!confirm(`حذف المندوب "${reps[id].name}"؟`)) return;
+        await remove(ref(db, `representatives/${id}`));
+        showToast("تم حذف المندوب", "success");
+      };
+    });
+
+    // Dispense Form Submit (No negative balance!)
+    document.getElementById("dispenseForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("dispEditId").value;
+      if (editId && !hasPerm(user, "canEdit")) return showToast("لا توجد صلاحية للتعديل", "error");
+      if (!editId && !hasPerm(user, "canAdd")) return showToast("لا توجد صلاحية للإضافة", "error");
+
+      const repId = document.getElementById("dispRepSelect").value;
+      if (!repId || !reps[repId]) return showToast("اختر المندوب أولاً", "warning");
+      const count = Number(document.getElementById("dispCount").value);
+      const code = document.getElementById("dispCode").value.trim();
+      const date = document.getElementById("dispDate").value;
+      if (!count || count < 1) return showToast("العدد غير صحيح", "warning");
+
+      const oldCount = editId ? Number((dispList.find((x) => x.id === editId) || {}).count || 0) : 0;
+      const maxAllowed = getTotals().available + oldCount;
+      if (count > maxAllowed) {
+        showToast(`الرصيد غير كافٍ! المتاح حالياً: ${maxAllowed} فقط (ممنوع النزول للسالب)`, "error");
+        return;
+      }
+
+      const payload = {
+        repId,
+        repName: reps[repId].name,
+        count,
+        code,
+        date,
+        updatedBy: user.name || user.username
+      };
+
+      if (editId) {
+        await update(ref(db, `dispense/${editId}`), payload);
+        showToast("تم تعديل حركة الصرف", "success");
+      } else {
+        payload.createdAt = Date.now();
+        payload.createdBy = user.name || user.username;
+        await push(ref(db, "dispense"), payload);
+        showToast("تم إضافة حركة الصرف", "success");
+      }
+      resetDispForm();
+    });
+
+    function resetDispForm() {
+      document.getElementById("dispEditId").value = "";
+      document.getElementById("dispCount").value = "";
+      document.getElementById("dispCode").value = "";
+      document.getElementById("dispDate").value = todayInputDate();
+      document.getElementById("dispSubmitBtn").textContent = "إضافة";
+      document.getElementById("dispFormTitle").textContent = "إضافة حركة صرف";
+      document.getElementById("dispCancelEdit").style.display = "none";
+    }
+    document.getElementById("dispCancelEdit").onclick = resetDispForm;
+
+    function renderDispTable() {
+      const tbody = document.getElementById("dispTableBody");
+      const start = (dispPage - 1) * PAGE_SIZE;
+      const pageItems = dispList.slice(start, start + PAGE_SIZE);
+      if (!pageItems.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#64748b;">لا توجد حركات صرف</td></tr>`;
+        renderPagination("dispPagination", 1, 0, () => {});
+        return;
+      }
+      tbody.innerHTML = pageItems.map((x) => `
+        <tr>
+          <td><b>${escapeHtml(x.repName)}</b></td>
+          <td><span class="badge badge-info">${x.count}</span></td>
+          <td>${escapeHtml(x.code)}</td>
+          <td>${escapeHtml(x.date)}</td>
+          <td>${escapeHtml(x.createdBy || "-")}</td>
+          <td>
+            <div style="display:flex;gap:4px;">
+              ${hasPerm(user, "canEdit") ? `<button type="button" class="icon-btn edit" data-edit="${x.id}">✏️</button>` : ""}
+              ${hasPerm(user, "canDelete") ? `<button type="button" class="icon-btn del" data-del="${x.id}">🗑</button>` : ""}
+            </div>
+          </td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll("[data-edit]").forEach((btn) => {
+        btn.onclick = () => {
+          const item = dispList.find((x) => x.id === btn.dataset.edit);
+          if (!item) return;
+          document.getElementById("dispEditId").value = item.id;
+          if (reps[item.repId]) document.getElementById("dispRepSelect").value = item.repId;
+          document.getElementById("dispCount").value = item.count;
+          document.getElementById("dispCode").value = item.code;
+          document.getElementById("dispDate").value = item.date;
+          document.getElementById("dispSubmitBtn").textContent = "حفظ التعديل";
+          document.getElementById("dispFormTitle").textContent = "تعديل حركة صرف";
+          document.getElementById("dispCancelEdit").style.display = "inline-flex";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+      tbody.querySelectorAll("[data-del]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("حذف حركة الصرف؟")) return;
+          await remove(ref(db, `dispense/${btn.dataset.del}`));
+          showToast("تم الحذف", "success");
+        };
+      });
+      renderPagination("dispPagination", dispPage, dispList.length, (p) => {
+        dispPage = p;
+        renderDispTable();
+      });
+    }
+
+    // Compensation Form Submit (No negative balance!)
+    document.getElementById("compForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("compEditId").value;
+      if (editId && !hasPerm(user, "canEdit")) return showToast("لا توجد صلاحية للتعديل", "error");
+      if (!editId && !hasPerm(user, "canAdd")) return showToast("لا توجد صلاحية للإضافة", "error");
+
+      const repId = document.getElementById("compRepSelect").value;
+      if (!repId || !reps[repId]) return showToast("اختر المندوب أولاً", "warning");
+      const count = Number(document.getElementById("compCount").value);
+      const disconnectedCode = document.getElementById("compDisconnectedCode").value.trim();
+      const replacementCode = document.getElementById("compReplacementCode").value.trim();
+      const date = document.getElementById("compDate").value;
+      if (!count || count < 1) return showToast("العدد غير صحيح", "warning");
+
+      const oldCount = editId ? Number((compList.find((x) => x.id === editId) || {}).count || 0) : 0;
+      const maxAllowed = getTotals().available + oldCount;
+      if (count > maxAllowed) {
+        showToast(`الرصيد غير كافٍ! المتاح حالياً: ${maxAllowed} فقط (ممنوع النزول للسالب)`, "error");
+        return;
+      }
+
+      const payload = {
+        repId,
+        repName: reps[repId].name,
+        count,
+        disconnectedCode,
+        replacementCode,
+        date,
+        updatedBy: user.name || user.username
+      };
+
+      if (editId) {
+        await update(ref(db, `compensations/${editId}`), payload);
+        showToast("تم تعديل التعويض", "success");
+      } else {
+        payload.createdAt = Date.now();
+        payload.createdBy = user.name || user.username;
+        await push(ref(db, "compensations"), payload);
+        showToast("تم إضافة التعويض", "success");
+      }
+      resetCompForm();
+    });
+
+    function resetCompForm() {
+      document.getElementById("compEditId").value = "";
+      document.getElementById("compCount").value = "";
+      document.getElementById("compDisconnectedCode").value = "";
+      document.getElementById("compReplacementCode").value = "";
+      document.getElementById("compDate").value = todayInputDate();
+      document.getElementById("compSubmitBtn").textContent = "إضافة";
+      document.getElementById("compFormTitle").textContent = "إضافة حركة تعويض";
+      document.getElementById("compCancelEdit").style.display = "none";
+    }
+    document.getElementById("compCancelEdit").onclick = resetCompForm;
+
+    function renderCompTable() {
+      const tbody = document.getElementById("compTableBody");
+      const start = (compPage - 1) * PAGE_SIZE;
+      const pageItems = compList.slice(start, start + PAGE_SIZE);
+      if (!pageItems.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;">لا توجد حركات تعويض</td></tr>`;
+        renderPagination("compPagination", 1, 0, () => {});
+        return;
+      }
+      tbody.innerHTML = pageItems.map((x) => `
+        <tr>
+          <td><b>${escapeHtml(x.repName)}</b></td>
+          <td><span class="badge badge-warning">${x.count}</span></td>
+          <td>${escapeHtml(x.disconnectedCode)}</td>
+          <td>${escapeHtml(x.replacementCode)}</td>
+          <td>${escapeHtml(x.date)}</td>
+          <td>${escapeHtml(x.createdBy || "-")}</td>
+          <td>
+            <div style="display:flex;gap:4px;">
+              ${hasPerm(user, "canEdit") ? `<button type="button" class="icon-btn edit" data-edit="${x.id}">✏️</button>` : ""}
+              ${hasPerm(user, "canDelete") ? `<button type="button" class="icon-btn del" data-del="${x.id}">🗑</button>` : ""}
+            </div>
+          </td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll("[data-edit]").forEach((btn) => {
+        btn.onclick = () => {
+          const item = compList.find((x) => x.id === btn.dataset.edit);
+          if (!item) return;
+          document.getElementById("compEditId").value = item.id;
+          if (reps[item.repId]) document.getElementById("compRepSelect").value = item.repId;
+          document.getElementById("compCount").value = item.count;
+          document.getElementById("compDisconnectedCode").value = item.disconnectedCode;
+          document.getElementById("compReplacementCode").value = item.replacementCode;
+          document.getElementById("compDate").value = item.date;
+          document.getElementById("compSubmitBtn").textContent = "حفظ التعديل";
+          document.getElementById("compFormTitle").textContent = "تعديل حركة تعويض";
+          document.getElementById("compCancelEdit").style.display = "inline-flex";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+      tbody.querySelectorAll("[data-del]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("حذف حركة التعويض؟")) return;
+          await remove(ref(db, `compensations/${btn.dataset.del}`));
+          showToast("تم الحذف", "success");
+        };
+      });
+      renderPagination("compPagination", compPage, compList.length, (p) => {
+        compPage = p;
+        renderCompTable();
+      });
+    }
+  </script>
+</body>
+</html>

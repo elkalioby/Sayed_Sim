@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="googlebot" content="noindex, nofollow, noarchive">
+  <title>المخزن - نظام الشرائح</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="navbar-root"></div>
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">المخزن</h1>
+        <p class="page-subtitle">متابعة المخزون وتحديد الشرائح الفشل أو استرجاعها لمفعل</p>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card accent">
+        <div class="stat-label">إجمالي المخزون</div>
+        <div class="stat-value" id="statTotal">0</div>
+      </div>
+      <div class="stat-card success">
+        <div class="stat-label">إجمالي المفعل</div>
+        <div class="stat-value" id="statActive">0</div>
+      </div>
+      <div class="stat-card danger">
+        <div class="stat-label">إجمالي الفشل</div>
+        <div class="stat-value" id="statFailed">0</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>سجل المخزن</span>
+        <input type="text" id="whSearch" class="form-control" placeholder="بحث بالهوية أو الفرع أو السيريال..." style="max-width:260px;">
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الهوية</th>
+              <th>السيريال</th>
+              <th>الحالة</th>
+              <th>الفرع</th>
+              <th>تاريخ النقل</th>
+              <th>اليوزر</th>
+            </tr>
+          </thead>
+          <tbody id="whTableBody">
+            <tr><td colspan="6" style="text-align:center;color:#64748b;">جاري التحميل...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination" id="whPagination"></div>
+    </div>
+  </main>
+
+  <!-- Modal للسجل مع تحديد فشل / استرجاع لمفعل -->
+  <div class="modal-backdrop" id="whModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="whModalTitle">السيريالات</h3>
+        <button type="button" class="modal-close" id="closeWhModalBtn">×</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;">
+          <input type="text" id="whModalSearch" class="form-control" placeholder="بحث داخل السيريالات...">
+          <label style="white-space:nowrap;font-size:0.82rem;font-weight:700;display:flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="whModalSelectAll"> الكل
+          </label>
+        </div>
+        <div id="whModalList"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger btn-sm" id="markFailedBtn">فشل</button>
+        <button type="button" class="btn btn-success btn-sm" id="markActiveBtn">استرجاع لمفعل</button>
+        <button type="button" class="btn btn-outline btn-sm" id="closeWhModalFooterBtn">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script type="module">
+    import {
+      db, ref, update, onValue,
+      requireAuth, hasPerm, showToast, escapeHtml, formatDateTime,
+      renderPagination, PAGE_SIZE
+    } from "./firebase-config.js";
+
+    const user = requireAuth("warehouse");
+    let batches = [];
+    let currentPage = 1;
+    let activeBatch = null;
+    let selectedIndices = new Set();
+
+    if (user) {
+      onValue(ref(db, "warehouse"), (snap) => {
+        const data = snap.exists() ? snap.val() : {};
+        batches = Object.entries(data)
+          .map(([id, val]) => ({ id, ...val }))
+          .sort((a, b) => (b.movedAt || 0) - (a.movedAt || 0));
+        updateStats();
+        renderTable();
+      });
+    }
+
+    function normalizeEntry(s) {
+      return typeof s === "string" ? { serial: s, status: "active" } : { serial: s.serial, status: s.status || "active" };
+    }
+
+    function updateStats() {
+      let total = 0, active = 0, failed = 0;
+      batches.forEach((b) => {
+        (b.serials || []).forEach((s) => {
+          total++;
+          const st = normalizeEntry(s).status;
+          if (st === "failed") failed++;
+          else active++;
+        });
+      });
+      document.getElementById("statTotal").textContent = total;
+      document.getElementById("statActive").textContent = active;
+      document.getElementById("statFailed").textContent = failed;
+    }
+
+    document.getElementById("whSearch").addEventListener("input", () => {
+      currentPage = 1;
+      renderTable();
+    });
+
+    function getFiltered() {
+      const q = document.getElementById("whSearch").value.trim().toLowerCase();
+      if (!q) return batches;
+      return batches.filter((b) =>
+        String(b.identity || "").toLowerCase().includes(q) ||
+        String(b.branchName || "").toLowerCase().includes(q) ||
+        (b.serials || []).some((s) => normalizeEntry(s).serial.toLowerCase().includes(q))
+      );
+    }
+
+    function renderTable() {
+      const filtered = getFiltered();
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(start, start + PAGE_SIZE);
+      const tbody = document.getElementById("whTableBody");
+
+      if (!pageItems.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#64748b;">لا توجد شرائح في المخزن</td></tr>`;
+        renderPagination("whPagination", 1, 0, () => {});
+        return;
+      }
+
+      tbody.innerHTML = pageItems.map((b) => {
+        const list = (b.serials || []).map(normalizeEntry);
+        const activeCount = list.filter((x) => x.status !== "failed").length;
+        const failCount = list.filter((x) => x.status === "failed").length;
+        return `
+          <tr>
+            <td><b>${escapeHtml(b.identity)}</b></td>
+            <td><button type="button" class="serial-log-btn" data-view="${b.id}">السجل (${list.length})</button></td>
+            <td>
+              <span class="badge badge-success">مفعل: ${activeCount}</span>
+              ${failCount ? `<span class="badge badge-danger" style="margin-right:4px;">فشل: ${failCount}</span>` : ""}
+            </td>
+            <td>${escapeHtml(b.branchName || "-")}</td>
+            <td>${formatDateTime(b.movedAt)}</td>
+            <td>${escapeHtml(b.movedBy || "-")}</td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("[data-view]").forEach((btn) => {
+        btn.onclick = () => openWhModal(btn.dataset.view);
+      });
+
+      renderPagination("whPagination", currentPage, filtered.length, (p) => {
+        currentPage = p;
+        renderTable();
+      });
+    }
+
+    function openWhModal(id) {
+      activeBatch = batches.find((b) => b.id === id);
+      if (!activeBatch) return;
+      selectedIndices.clear();
+      document.getElementById("whModalTitle").textContent = `المخزن - هوية: ${activeBatch.identity}`;
+      document.getElementById("whModalSearch").value = "";
+      document.getElementById("whModalSelectAll").checked = false;
+      renderModalList();
+      document.getElementById("whModal").classList.add("open");
+    }
+
+    function renderModalList() {
+      if (!activeBatch) return;
+      const q = document.getElementById("whModalSearch").value.trim().toLowerCase();
+      const entries = (activeBatch.serials || []).map((s, idx) => ({ ...normalizeEntry(s), idx }));
+      const filtered = entries.filter((e) => !q || e.serial.toLowerCase().includes(q));
+      const container = document.getElementById("whModalList");
+
+      if (!filtered.length) {
+        container.innerHTML = `<div style="text-align:center;color:#64748b;padding:12px;">لا توجد نتائج</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((e) => `
+        <div class="serial-list-row">
+          <div class="serial-list-left">
+            <input type="checkbox" class="wh-chk" data-idx="${e.idx}" ${selectedIndices.has(e.idx) ? "checked" : ""}>
+            <span>${escapeHtml(e.serial)}</span>
+          </div>
+          ${e.status === "failed"
+            ? `<span class="badge badge-danger">فشل</span>`
+            : `<span class="badge badge-success">مفعل</span>`}
+        </div>
+      `).join("");
+
+      container.querySelectorAll(".wh-chk").forEach((chk) => {
+        chk.onchange = () => {
+          const idx = Number(chk.dataset.idx);
+          if (chk.checked) selectedIndices.add(idx);
+          else selectedIndices.delete(idx);
+        };
+      });
+    }
+
+    document.getElementById("whModalSearch").addEventListener("input", renderModalList);
+    document.getElementById("whModalSelectAll").onchange = (e) => {
+      if (!activeBatch) return;
+      const q = document.getElementById("whModalSearch").value.trim().toLowerCase();
+      (activeBatch.serials || []).forEach((s, idx) => {
+        const ser = normalizeEntry(s).serial;
+        if (!q || ser.toLowerCase().includes(q)) {
+          if (e.target.checked) selectedIndices.add(idx);
+          else selectedIndices.delete(idx);
+        }
+      });
+      renderModalList();
+    };
+
+    async function updateSelectedStatus(newStatus) {
+      if (!hasPerm(user, "canEdit")) return showToast("لا توجد صلاحية للتعديل", "error");
+      if (!activeBatch || !selectedIndices.size) return showToast("اختر شريحة واحدة على الأقل", "warning");
+
+      const updated = (activeBatch.serials || []).map((s, idx) => {
+        const entry = normalizeEntry(s);
+        if (selectedIndices.has(idx)) entry.status = newStatus;
+        return entry;
+      });
+
+      await update(ref(db, `warehouse/${activeBatch.id}`), { serials: updated });
+      activeBatch.serials = updated;
+      selectedIndices.clear();
+      document.getElementById("whModalSelectAll").checked = false;
+      renderModalList();
+      showToast(newStatus === "failed" ? "تم تسجيل المحدد كفشل" : "تم استرجاع المحدد إلى مفعل", "success");
+    }
+
+    document.getElementById("markFailedBtn").onclick = () => updateSelectedStatus("failed");
+    document.getElementById("markActiveBtn").onclick = () => updateSelectedStatus("active");
+
+    const closeWh = () => document.getElementById("whModal").classList.remove("open");
+    document.getElementById("closeWhModalBtn").onclick = closeWh;
+    document.getElementById("closeWhModalFooterBtn").onclick = closeWh;
+  </script>
+</body>
+</html>
