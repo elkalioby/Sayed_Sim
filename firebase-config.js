@@ -171,57 +171,140 @@ export async function getAllExistingSerials() {
   return existing;
 }
 
+export function extractCleanApiKey(rawInput) {
+  const str = String(rawInput || "").trim();
+  const match = str.match(/AIza[0-9A-Za-z\-_]{30,45}/);
+  return match ? match[0] : str;
+}
+
 export async function getGeminiApiKey() {
   const snap = await get(ref(db, "settings/geminiApiKey"));
-  return snap.exists() ? String(snap.val() || "").trim() : "";
+  return snap.exists() ? extractCleanApiKey(snap.val()) : "";
+}
+
+async function fileToResizedJpegBase64(file, maxDim = 1600) {
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const imgEl = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = objUrl;
+    });
+    let w = imgEl.naturalWidth || imgEl.width;
+    let h = imgEl.naturalHeight || imgEl.height;
+    if (w > maxDim || h > maxDim) {
+      const ratio = Math.min(maxDim / w, maxDim / h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(imgEl, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", 0.88).split(",")[1];
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+async function discoverAvailableFlashModels(apiKeyToUse) {
+  try {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKeyToUse)}`);
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    const models = (data.models || [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+      .map((m) => String(m.name || "").replace(/^models\//, ""))
+      .filter((name) => name.includes("gemini") && (name.includes("flash") || name.includes("pro")));
+
+    models.sort((a, b) => {
+      const score = (n) => (n.includes("3.5") ? 40 : n.includes("3.0") ? 30 : n.includes("flash") ? 20 : 10);
+      return score(b) - score(a);
+    });
+    return models;
+  } catch {
+    return [];
+  }
 }
 
 export async function extractSerialsFromImage(file, apiKey) {
-  const base64 = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1]);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-
-  const mimeType = file.type || "image/jpeg";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const payload = {
-    contents: [
-      {
-        parts: [
-          {
-            text: "Extract ALL SIM card serial numbers (ICCID / numeric barcode serials printed on the SIM card(s)) visible in this image. Return ONLY the serial numbers, one per line, with NO extra text, NO numbering, NO explanations."
-          },
-          {
-            inline_data: {
-              mime_type: mimeType,
-              data: base64
-            }
-          }
-        ]
-      }
-    ]
-  };
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error("فشل الاتصال بـ Gemini API: " + errText.slice(0, 140));
+  const cleanKey = extractCleanApiKey(apiKey);
+  if (!cleanKey) {
+    throw new Error("مفتاح Gemini API فارغ أو غير صحيح");
   }
 
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  return text
-    .split(/\r?\n/)
-    .map((line) => normalizeSerial(line.replace(/[^0-9A-Za-z]/g, "")))
-    .filter((s) => s.length >= 6);
+  const base64Jpeg = await fileToResizedJpegBase64(file, 1600);
+  const defaultModels = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.0-flash",
+    "gemini-flash-latest",
+    "gemini-2.5-flash"
+  ];
+  const discovered = await discoverAvailableFlashModels(cleanKey);
+  const modelsToTry = [...new Set([...defaultModels, ...discovered])];
+
+  const promptText = `Extract ALL SIM card serial numbers (ICCID / numeric barcode serials printed on the SIM card(s)) visible in this image.
+Return ONLY the serial numbers, one per line, with NO extra text, NO numbering, NO explanations.`;
+
+  let lastErr = null;
+  for (const modelName of modelsToTry) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: promptText },
+                { inline_data: { mime_type: "image/jpeg", data: base64Jpeg } }
+              ]
+            }
+          ],
+          generationConfig: {
+            temperature: 0.1
+          }
+        })
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        const errMsg = (errJson.error && errJson.error.message) || `HTTP ${res.status}`;
+        const errObj = new Error(errMsg);
+
+        if (res.status === 404 || errMsg.includes("no longer available") || errMsg.includes("not found") || errMsg.includes("not supported")) {
+          lastErr = errObj;
+          continue;
+        }
+        if (res.status === 400 || res.status === 403 || errMsg.includes("API_KEY") || errMsg.includes("API key") || errMsg.includes("SERVICE_DISABLED")) {
+          throw new Error(`خطأ في مفتاح Gemini: ${errMsg}`);
+        }
+        lastErr = errObj;
+        continue;
+      }
+
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n") || "";
+      const serials = text
+        .split(/\r?\n/)
+        .map((line) => normalizeSerial(line.replace(/[^0-9A-Za-z]/g, "")))
+        .filter((s) => s.length >= 6);
+
+      if (serials.length > 0) {
+        return [...new Set(serials)];
+      }
+    } catch (e) {
+      lastErr = e;
+      if (String(e.message || "").includes("خطأ في مفتاح Gemini")) {
+        throw e;
+      }
+    }
+  }
+
+  throw lastErr || new Error("تعذر استخراج السيريالات من الصورة");
 }
 
 export async function copyTextToClipboard(text) {
