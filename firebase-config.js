@@ -88,15 +88,16 @@ export function renderNavbar(user, activePage) {
   el.innerHTML = `
     <header class="topbar">
       <div class="topbar-inner">
-        <div class="brand">
-          <span class="brand-badge">SIM</span>
-          <span>نظام الشرائح</span>
+        <div class="topbar-top">
+          <div class="brand">
+            <span>نظام الشرائح</span>
+          </div>
+          <div class="user-area">
+            <span class="user-pill">👤 ${escapeHtml(user.name || user.username)}</span>
+            <button class="btn-logout" id="logoutBtn" type="button">خروج</button>
+          </div>
         </div>
         <nav class="nav-links">${linksHtml}</nav>
-        <div class="user-area">
-          <span class="user-pill">👤 ${escapeHtml(user.name || user.username)}</span>
-          <button class="btn-logout" id="logoutBtn" type="button">خروج</button>
-        </div>
       </div>
     </header>
   `;
